@@ -1,6 +1,7 @@
 [versions]
 paper-api = "26.1.2.build.+"
 minecraft = "26.1.2"
+commons-io = "2.21.0"
 
 dagger = "2.59.2"
 lombok-plugin = "9.2.0"
@@ -13,6 +14,7 @@ paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper-api" }
 
 dagger = { module = "com.google.dagger:dagger", version.ref = "dagger" }
 dagger-compiler = { module = "com.google.dagger:dagger-compiler", version.ref = "dagger" }
+commons-io = { module = "commons-io:commons-io", version.ref = "commons-io" }
 
 [plugins]
 shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }

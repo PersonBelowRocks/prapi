@@ -18,6 +18,7 @@ dependencies {
 
     implementation(libs.dagger)
     annotationProcessor(libs.dagger.compiler)
+    implementation(libs.commons.io)
 }
 
 java {
@@ -25,11 +26,6 @@ java {
 }
 
 tasks {
-    runServer {
-        minecraftVersion(libs.versions.minecraft.get())
-        jvmArgs("-Xms2G", "-Xmx2G", "-Dcom.mojang.eula.agree=true")
-    }
-
     val buildDevRustLib = register<Exec>("buildDevRustLib") {
         description = "Build the Rust library with the 'dev' profile"
 
@@ -73,6 +69,7 @@ tasks {
 
     shadowJar {
         relocate("com.google.dagger", "$group.shadow.dagger")
+        relocate("org.apache.commons.io", "$group.shadow.commons-io")
     }
 
     jar {
@@ -83,7 +80,7 @@ tasks {
         dependsOn(shadowJar)
     }
 
-    register("assembleDev") {
+    val assembleDev = register("assembleDev") {
         description = "Build the plugin, include Rust library built with the 'dev' profile"
         group = "build"
 
@@ -95,5 +92,11 @@ tasks {
         group = "build"
 
         dependsOn(assemble, copyReleaseRustLib)
+    }
+
+    runServer {
+        dependsOn(assembleDev)
+        minecraftVersion(libs.versions.minecraft.get())
+        jvmArgs("-Xms2G", "-Xmx2G", "-Dcom.mojang.eula.agree=true")
     }
 }
