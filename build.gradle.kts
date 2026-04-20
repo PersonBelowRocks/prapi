@@ -11,6 +11,9 @@ repositories {
 
 dependencies {
     compileOnly(libs.paper.api)
+
+    implementation(libs.dagger)
+    annotationProcessor(libs.dagger.compiler)
 }
 
 java {
@@ -18,10 +21,6 @@ java {
 }
 
 tasks {
-    build {
-        dependsOn(shadowJar)
-    }
-
     runServer {
         minecraftVersion(libs.versions.minecraft.get())
         jvmArgs("-Xms2G", "-Xmx2G", "-Dcom.mojang.eula.agree=true")
@@ -32,5 +31,17 @@ tasks {
         filesMatching("paper-plugin.yml") {
             expand(props)
         }
+    }
+
+    shadowJar {
+        relocate("com.google.dagger", "$group.shadow.dagger")
+    }
+
+    jar {
+        enabled = false
+    }
+
+    build {
+        dependsOn(shadowJar)
     }
 }
