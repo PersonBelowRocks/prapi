@@ -1,0 +1,8 @@
+[package]
+name = "prapi-dylib"
+version.workspace = true
+edition = "2024"
+
+[dependencies]
+jni.workspace = true
+thiserror.workspace = true

@@ -1,0 +1,13 @@
+.gradle
+# java build directory
+build
+# rust build directory
+target
+# minecraft server directory
+run
+
+# not ignored by default for some reason
+.idea/misc.xml
+.idea/libraries
+# this is some bullshit that IntelliJ created, no clue what it does, seems AI related despite me not using any AI
+.ai

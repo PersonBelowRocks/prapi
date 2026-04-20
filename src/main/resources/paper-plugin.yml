@@ -1,0 +1,11 @@
+name: PRAPI
+description: $description
+prefix: PRAPI
+version: '${version}'
+
+main: lgbt.purrson.prapi.PrapiPlugin
+loader: lgbt.purrson.prapi.PrapiPluginLoader
+api-version: '1.21.11'
+load: STARTUP
+
+authors: [ PersonBelowRocks ]
