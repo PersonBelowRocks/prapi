@@ -1,6 +1,6 @@
 [versions]
-paper-api = "1.21.11-R0.1-SNAPSHOT"
-minecraft = "1.21.11"
+paper-api = "26.1.2.build.+"
+minecraft = "26.1.2"
 
 dagger = "2.59.2"
 lombok-plugin = "9.2.0"
