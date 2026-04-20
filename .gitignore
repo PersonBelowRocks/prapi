@@ -6,13 +6,5 @@ target
 # minecraft server directory
 run
 
-# ugh
-.idea/libraries
-.idea/modules
-.idea/workspace.xml
-.idea/misc.xml
-.idea/compiler.xml
-.idea/jarRepositories.xml
-.idea/modules.xml
 # this is some bullshit that IntelliJ created, no clue what it does, seems AI related despite me not using any AI
 .ai

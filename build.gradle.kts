@@ -1,7 +1,9 @@
 plugins {
+    idea
     id("java-library")
     alias(libs.plugins.shadow)
     alias(libs.plugins.run.paper)
+    alias(libs.plugins.lombok)
 }
 
 repositories {

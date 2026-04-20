@@ -3,6 +3,7 @@ paper-api = "1.21.11-R0.1-SNAPSHOT"
 minecraft = "1.21.11"
 
 dagger = "2.59.2"
+lombok-plugin = "9.2.0"
 
 shadow = "9.4.1"
 run-task = "3.0.2"
@@ -16,3 +17,4 @@ dagger-compiler = { module = "com.google.dagger:dagger-compiler", version.ref = 
 [plugins]
 shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }
 run-paper = { id = "xyz.jpenilla.run-paper", version.ref = "run-task" }
+lombok = { id = "io.freefair.lombok", version.ref = "lombok-plugin" }
