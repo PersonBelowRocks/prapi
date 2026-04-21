@@ -1,5 +1,8 @@
 package lgbt.purrson.prapi;
 
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 
@@ -10,11 +13,14 @@ import java.nio.file.StandardCopyOption;
 import java.util.Objects;
 import java.util.logging.Level;
 
-public final class Prapi extends JavaPlugin {
+public final class Prapi extends JavaPlugin implements Listener {
     public static final String DYLIB_NAME = "libprapi.so";
 
     private native void onNativeEnable();
     private native void onNativeDisable();
+
+    @SuppressWarnings("unused")
+    record NativeListener(String name, long id) implements Listener {}
 
     /**
      * Whether the native dynamic library was successfully loaded.
@@ -83,5 +89,10 @@ public final class Prapi extends JavaPlugin {
         if (isNativeLoaded()) {
             onNativeDisable();
         }
+    }
+
+    @EventHandler
+    public void onEvent(PlayerJoinEvent event) {
+
     }
 }

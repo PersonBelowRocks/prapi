@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 jni.workspace = true
+noak.workspace = true
 thiserror.workspace = true
 
 [lib]
