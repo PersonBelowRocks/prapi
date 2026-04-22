@@ -1,8 +1,10 @@
 package lgbt.purrson.prapi;
 
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.plugin.EventExecutor;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 
@@ -18,9 +20,18 @@ public final class Prapi extends JavaPlugin implements Listener {
 
     private native void onNativeEnable();
     private native void onNativeDisable();
+    private native void dispatchEvent(long nativeCallbackId, Event event);
 
     @SuppressWarnings("unused")
-    record NativeListener(String name, long id) implements Listener {}
+    record NativeListener(String name) implements Listener {}
+
+    @SuppressWarnings("unused")
+    record NativeEventExecutor(long nativeListenerId) implements EventExecutor {
+        @Override
+        public void execute(@NotNull Listener listener, @NotNull Event event) {
+            JavaPlugin.getPlugin(Prapi.class).dispatchEvent(this.nativeListenerId, event);
+        }
+    }
 
     /**
      * Whether the native dynamic library was successfully loaded.
@@ -35,7 +46,7 @@ public final class Prapi extends JavaPlugin implements Listener {
      * @return The path to the native dynamic library.
      */
     public @NotNull Path getDylibPath() {
-        return getDataFolder().toPath().resolve(DYLIB_NAME);
+        return this.getDataFolder().toPath().resolve(Prapi.DYLIB_NAME);
     }
 
     /**
@@ -45,9 +56,9 @@ public final class Prapi extends JavaPlugin implements Listener {
     private void deployDylib() throws IOException {
         try (var stream = Prapi.class.getClassLoader().getResourceAsStream("libprapi.so")) {
             Objects.requireNonNull(stream);
-            Files.copy(stream, getDylibPath(), StandardCopyOption.REPLACE_EXISTING);
+            Files.copy(stream, this.getDylibPath(), StandardCopyOption.REPLACE_EXISTING);
         } catch (Exception exc) {
-            getLogger().log(Level.SEVERE, "Failed to copy native library to data directory: " + getDylibPath(), exc);
+            this.getLogger().log(Level.SEVERE, "Failed to copy native library to data directory: " + this.getDylibPath(), exc);
             throw exc;
         }
     }
@@ -60,34 +71,34 @@ public final class Prapi extends JavaPlugin implements Listener {
      */
     private boolean loadDylib() {
         try {
-            deployDylib();
-            System.load(getDylibPath().toAbsolutePath().toString());
+            this.deployDylib();
+            System.load(this.getDylibPath().toAbsolutePath().toString());
             return true;
         } catch (Exception exc) {
-            getLogger().log(Level.SEVERE, "Failed to load native library: " + DYLIB_NAME, exc);
+            this.getLogger().log(Level.SEVERE, "Failed to load native library: " + Prapi.DYLIB_NAME, exc);
             return false;
         }
     }
 
     @Override
     public void onEnable() {
-        getLogger().info("Enabling...");
+        this.getLogger().info("Enabling...");
 
-        if (getDataFolder().mkdirs()) {
-            getLogger().info("Created data directory: " + getDataFolder());
+        if (this.getDataFolder().mkdirs()) {
+            this.getLogger().info("Created data directory: " + this.getDataFolder());
         }
 
-        nativeLoaded = loadDylib();
-        if (isNativeLoaded()) {
-            onNativeEnable();
+        this.nativeLoaded = this.loadDylib();
+        if (this.isNativeLoaded()) {
+            this.onNativeEnable();
         }
     }
 
     @Override
     public void onDisable() {
-        getLogger().info("Disabling...");
-        if (isNativeLoaded()) {
-            onNativeDisable();
+        this.getLogger().info("Disabling...");
+        if (this.isNativeLoaded()) {
+            this.onNativeDisable();
         }
     }
 

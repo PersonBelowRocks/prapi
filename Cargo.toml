@@ -6,6 +6,7 @@ members = ["prapi-api", "prapi-core", "prapi-dylib", "prapi-macros"]
 [workspace.dependencies]
 jni = "0.22.4"
 thiserror = "2"
-derive_more = "2.1.1"
+anyhow = "1"
+derive_more = { version = "2.1.1", features = ["debug"] }
 ascii = "1.1"
 noak = "0.6.3"

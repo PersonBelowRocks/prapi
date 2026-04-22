@@ -1,12 +1,13 @@
-use std::{mem::transmute, ops::Deref, os::raw::c_void, sync::{Arc, Mutex, RwLock, atomic::AtomicBool}};
+use std::{borrow::Cow, sync::RwLock};
 
 use jni::{
-    Env, EnvUnowned, NativeMethod, bind_java_type, errors::{Error as JError, Result as JniResult, ThrowRuntimeExAndDefault}, jni_sig, jni_sig_str, jni_str, objects::{JClass, JObject}, refs::{Global, Reference}, signature::{FieldSignature, RuntimeFieldSignature, RuntimeMethodSignature}, strings::{JNIStr, JNIString}, sys::{jint, jlong}
-};
-use noak::{
-    AccessFlags, Version,
-    error::EncodeError,
-    writer::ClassWriter,
+    Env, bind_java_type,
+    errors::Result as JniResult,
+    jni_sig_str,
+    objects::JClass,
+    refs::{LoaderContext, Reference},
+    strings::JNIStr,
+    sys::jlong,
 };
 use thiserror::Error;
 
@@ -17,7 +18,7 @@ pub static EVENT_HANDLER_ANNOTATION: &'static str = jni_sig_str!(org.bukkit.even
 pub static JAVA_LANG_OBJECT: &'static str = jni_sig_str!(java.lang.Object);
 
 bind_java_type! {
-    pub JNativeListener => lgbt.purrson.prapi.NativeListener,
+    pub JNativeListener => lgbt.purrson.prapi.Prapi::NativeListener,
 
     type_map = {
         JListener => org.bukkit.event.Listener,
@@ -40,8 +41,13 @@ bind_java_type! { pub JEvent => org.bukkit.event.Event }
 bind_java_type! {
     pub JEventPriority => org.bukkit.event.EventPriority,
 
-    constructors {
-        fn custom(slot: jint),
+    fields {
+        #[allow(non_snake_case)] pub static LOWEST: JEventPriority,
+        #[allow(non_snake_case)] pub static LOW: JEventPriority,
+        #[allow(non_snake_case)] pub static NORMAL: JEventPriority,
+        #[allow(non_snake_case)] pub static HIGH: JEventPriority,
+        #[allow(non_snake_case)] pub static HIGHEST: JEventPriority,
+        #[allow(non_snake_case)] pub static MONITOR: JEventPriority
     },
 
     methods {
@@ -58,16 +64,26 @@ pub enum EventPriority {
     Normal = 2,
     High = 3,
     Highest = 4,
-    Monitor = 5
+    Monitor = 5,
 }
 
 impl<'local> JEventPriority<'local> {
-    pub fn new(env: &mut Env<'local>, priority: EventPriority) -> JniResult<JEventPriority<'local>> {
-        JEventPriority::custom(env, priority as _)
+    pub fn new(
+        env: &mut Env<'local>,
+        priority: EventPriority,
+    ) -> JniResult<JEventPriority<'local>> {
+        match priority {
+            EventPriority::Lowest => Self::LOWEST(env),
+            EventPriority::Low => Self::LOW(env),
+            EventPriority::Normal => Self::NORMAL(env),
+            EventPriority::High => Self::HIGH(env),
+            EventPriority::Highest => Self::HIGHEST(env),
+            EventPriority::Monitor => Self::MONITOR(env),
+        }
     }
 }
 
-bind_java_type! { 
+bind_java_type! {
     pub JEventExecutor => org.bukkit.plugin.EventExecutor,
 
     type_map {
@@ -84,7 +100,7 @@ bind_java_type! {
 }
 
 bind_java_type! {
-    pub JNativeEventExecutor => lgbt.purrson.prapi.NativeEventExecutor,
+    pub JNativeEventExecutor => lgbt.purrson.prapi.Prapi::NativeEventExecutor,
 
     type_map = {
         JEventExecutor => org.bukkit.plugin.EventExecutor,
@@ -95,146 +111,332 @@ bind_java_type! {
     },
 
     constructors = {
-        fn new(class: JClass, method_name: JString)
+        fn new(native_listener_id: jlong)
+    },
+
+    methods = {
+        fn native_listener_id() -> jlong
     }
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
-pub struct ListenerId(jlong);
+pub struct ListenerId(pub(crate) jlong);
 
-pub struct ListenerManager {
-    listener_callbacks: RwLock<Vec<Arc<dyn Fn() + Sync + Send + 'static>>>,
-    listeners: Mutex<Vec<Listener>>,
-}
-
-pub static LISTENER_MANAGER: ListenerManager = ListenerManager {
-    listener_callbacks: RwLock::new(vec![]),
-    listeners: Mutex::new(vec![])
-};
-
-fn dispatch_event<'local>(mut unowned_env: EnvUnowned<'local>, class: JClass<'local>, event: JObject<'local>, id: jlong) {
-    unowned_env.with_env(|env| -> JniResult<()> {
-        let guard = LISTENER_MANAGER.listener_callbacks.read().unwrap();
-        let idx = usize::try_from(id).unwrap();
-        let callback = guard.get(idx).unwrap();
-        callback();
-        Ok(())
-    }).resolve::<ThrowRuntimeExAndDefault>()
-}
-
-pub struct Listener {
-    listener: Global<JNativeListener<'static>>,
-    native_executor_class: Global<JClass<'static>>,
-    executor_wrapper: Global<JNativeEventExecutor<'static>>,
-    priority: EventPriority,
-    event: Global<JClass<'static>>,
-    id: ListenerId,
-    callback: Arc<dyn Fn() + Sync + Send + 'static>,
-    is_registered: AtomicBool
-}
-
-impl Listener {
-    pub fn create<'local>(env: &mut Env<'local>, plugin: &JPlugin<'local>, id: ListenerId, descriptor: ListenerDescriptor) -> Result<Self, ListenerError> {
-        let event_class = env.load_class(JNIString::new(descriptor.event))?;
-        let slashed_event_class_name = descriptor.event.replace('.', "/");
-        let runtime_native_method_sig = RuntimeMethodSignature::from_str(&format!("(L{};)V", slashed_event_class_name))?;
-        let native_method_sig = runtime_native_method_sig.method_signature();
-
-        let executor_class_name = format!("lgbt/purrson/prapi/executor/{}_Executor", descriptor.listener_name);
-        let class_data = create_raw_executor_class_data(&executor_class_name, &native_method_sig.sig().to_string())?;
-        let native_executor_class = define_executor_class(env, plugin, &class_data)?;
-
-        let native_method = unsafe {
-            // SAFETY: probably unsound! this is just here while im testing
-            let mut fn_ptr = dispatch_event as fn(_, _, _, _);
-            NativeMethod::from_raw_parts(
-                jni_str!("execute"),
-                native_method_sig.sig(),
-                transmute::<_, *mut c_void>(&mut fn_ptr as *mut _)
-            )
-        };
-
-        unsafe {
-            // SAFETY: probably unsound! this is just here while im testing
-            env.register_native_methods(&native_executor_class, &[native_method])?;
-        }
-
-        let execute_method_name = env.new_string("execute")?;
-        let executor_wrapper = JNativeEventExecutor::new(env, &native_executor_class, execute_method_name)?;
-
-        let listener_name = env.new_string(descriptor.listener_name)?;
-        let listener = JNativeListener::with_name(env, listener_name)?;
-
-        Ok(Self {
-            listener: env.new_global_ref(listener)?,
-            native_executor_class: env.new_global_ref(native_executor_class)?,
-            executor_wrapper: env.new_global_ref(executor_wrapper)?,
-            priority: descriptor.priority,
-            id,
-            event: env.new_global_ref(event_class)?,
-            callback: Arc::from(descriptor.callback),
-            is_registered: AtomicBool::new(false)
-        })
-    }
-
-    pub fn register<'local>(&self, env: &mut Env<'local>, plugin: &JPlugin<'local>) -> Result<(), ListenerError> {
-        let plugin_manager = plugin.get_server(env)?.get_plugin_manager(env)?;
-        let priority = JEventPriority::new(env, self.priority)?;
-
-        plugin_manager.register_event(
-            env,
-            &self.event,
-            self.listener.as_listener(),
-            priority,
-            self.executor_wrapper.as_event_executor(),
-            plugin,
-            false
-        )?;
-
-        Ok(())
-    }
-}
-
-fn define_executor_class<'local>(env: &mut Env<'local>, plugin: &JPlugin<'local>, class_data: &[u8]) -> Result<JClass<'local>, ListenerError> {
-    let loader = env.get_object_class(plugin)?.get_class_loader(env)?;
-    env.define_class::<&JNIStr, _>(None, loader, &class_data)
-        .map_err(ListenerError::from)
-}
-
-fn create_raw_executor_class_data<'local>(class_name: &str, native_method_sig: &str) -> Result<Vec<u8>, EncodeError> {
-    ClassWriter::new()
-        .version(Version::latest())?
-        .access_flags(AccessFlags::PUBLIC)?
-        .this_class(class_name)?
-        .super_class("java/lang/Object")?
-        .interfaces(|_| Ok(()))?
-        .fields(|_| Ok(()))?
-        .methods(|methods| {
-            methods.begin(|method| {
-                method
-                    .access_flags(AccessFlags::PUBLIC | AccessFlags::NATIVE | AccessFlags::STATIC)?
-                    .name("execute")?
-                    .descriptor(native_method_sig)?
-                    .attributes(|_| Ok(()))
-            })?;
-
-            Ok(())
-        })?
-        .attributes(|_| Ok(()))?
-        .into_bytes()
-    }
-
-pub struct ListenerDescriptor<'a> {
-    listener_name: &'a str,
-    event: &'a str,
-    priority: EventPriority,
-    callback: Box<dyn Fn() + Send + Sync + 'static>,
-}
-
-#[derive(Debug, Error)]
-pub enum ListenerError {
+#[derive(Error, Debug)]
+pub enum ListenerDispatchError {
+    #[error("failed to get listener lock")]
+    Lock,
+    #[error("invalid callback: {0:?}")]
+    InvalidListenerId(ListenerId),
     #[error(transparent)]
     Jni(#[from] jni::errors::Error),
     #[error(transparent)]
-    ClassEncoding(#[from] EncodeError),
+    Call(#[from] ListenerCallError),
+}
+
+#[derive(Error, Debug)]
+pub enum ListenerRegistrationError {
+    #[error("failed to get listener lock")]
+    Lock,
+    #[error(transparent)]
+    Jni(#[from] jni::errors::Error),
+    #[error(transparent)]
+    Storage(#[from] ListenerStorageError),
+}
+
+#[derive(Error, Debug, Clone)]
+pub enum ListenerStorageError {
+    #[error("too many listeners")]
+    TooMany,
+    #[error("listener {0:?} is already registered")]
+    AlreadyRegistered(ListenerId),
+}
+
+pub(crate) struct ListenerStorage(Vec<Listener>);
+
+impl ListenerStorage {
+    pub const fn new() -> Self {
+        Self(vec![])
+    }
+
+    #[inline]
+    pub fn get(&self, listener_id: ListenerId) -> Option<&Listener> {
+        let idx = usize::try_from(listener_id.0).ok()?;
+        self.0.get(idx)
+    }
+
+    #[inline]
+    pub fn add(&mut self, listener: Listener) -> Result<(), ListenerStorageError> {
+        if self.0.len() > i64::MAX as usize {
+            return Err(ListenerStorageError::TooMany);
+        }
+
+        if let ListenerRegistration::Registered(id) = listener.registration {
+            return Err(ListenerStorageError::AlreadyRegistered(id));
+        }
+
+        self.0.push(listener);
+        Ok(())
+    }
+
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &Listener> {
+        self.0.iter()
+    }
+
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut Listener> {
+        self.0.iter_mut()
+    }
+
+    pub fn register_ids(&mut self) -> Result<(), ListenerStorageError> {
+        // verify that no listeners are registered
+        for listener in self.iter() {
+            let id = match listener.registration {
+                ListenerRegistration::Registered(id) => id,
+                _ => continue,
+            };
+
+            return Err(ListenerStorageError::AlreadyRegistered(id));
+        }
+
+        // set and verify IDs
+        let failure = 'id_check: {
+            for (idx, listener) in self.iter_mut().enumerate() {
+                let Ok(id) = jlong::try_from(idx).map(ListenerId) else {
+                    break 'id_check true;
+                };
+
+                listener.registration = ListenerRegistration::Registered(id);
+            }
+
+            false
+        };
+
+        // if we failed to set IDs we need to clean up
+        if failure {
+            for listener in self.iter_mut() {
+                listener.registration = ListenerRegistration::Unregistered;
+            }
+
+            return Err(ListenerStorageError::TooMany);
+        }
+
+        Ok(())
+    }
+}
+
+pub struct ListenerManager {
+    listeners: RwLock<ListenerStorage>,
+}
+
+pub static LISTENER_MANAGER: ListenerManager = ListenerManager {
+    listeners: RwLock::new(ListenerStorage::new()),
+};
+
+impl ListenerManager {
+    pub fn dispatch<'local>(
+        &self,
+        env: &mut Env<'local>,
+        plugin: &JPlugin<'local>,
+        listener_id: ListenerId,
+        obj: JEvent<'local>,
+    ) -> Result<(), ListenerDispatchError> {
+        let listeners = self
+            .listeners
+            .read()
+            .map_err(|_| ListenerDispatchError::Lock)?;
+        let Some(listener) = listeners.get(listener_id) else {
+            return Err(ListenerDispatchError::InvalidListenerId(listener_id));
+        };
+
+        let ctx = ListenerContext {
+            env,
+            plugin: &plugin,
+            id: listener_id,
+        };
+
+        (listener.callback)(ctx, obj)?;
+
+        Ok(())
+    }
+
+    pub fn register<'local>(
+        &self,
+        env: &mut Env<'local>,
+        plugin: &JPlugin<'local>,
+    ) -> Result<(), ListenerRegistrationError> {
+        let plugin_manager = plugin.get_server(env)?.get_plugin_manager(env)?;
+
+        let mut listeners = self
+            .listeners
+            .write()
+            .map_err(|_| ListenerRegistrationError::Lock)?;
+        listeners.register_ids()?;
+
+        for listener in listeners.iter() {
+            let ListenerRegistration::Registered(id) = listener.registration else {
+                unreachable!();
+            };
+
+            let Some(event_class) = (listener.get_event)(env)? else {
+                let msg = env.new_string(format!(
+                    "can't get event class for listener '{}'",
+                    &listener.name
+                ))?;
+                plugin.get_logger(env)?.warning(env, msg)?;
+                continue;
+            };
+
+            let java_listener_name = env.new_string(&listener.name)?;
+            let bukkit_listener = JNativeListener::with_name(env, java_listener_name)?;
+            let bukkit_priority = JEventPriority::new(env, listener.priority)?;
+            let native_executor = JNativeEventExecutor::new(env, id.0)?;
+
+            plugin_manager.register_event(
+                env,
+                event_class,
+                bukkit_listener,
+                bukkit_priority,
+                native_executor,
+                &plugin,
+                listener.ignore_cancelled,
+            )?;
+        }
+
+        Ok(())
+    }
+
+    pub fn create_listener<'local, Name: AsRef<str>, Event: Reference + 'static>(
+        &self,
+        env: &mut Env<'local>,
+        descriptor: ListenerDescriptor<Name, Event>,
+    ) -> Result<(), ListenerCreationError> {
+        let listener = Listener::create(env, descriptor)?;
+
+        // FIXME: remove this temporary unwrap
+        let mut listeners = self.listeners.write().unwrap();
+        // FIXME: remove this temporary unwrap
+        listeners.add(listener).unwrap();
+
+        Ok(())
+    }
+}
+
+#[derive(Error, Debug)]
+pub enum ListenerCreationError {
+    #[error("failed to look up event class '{name}': {error}", name = .class_name.as_ref() )]
+    EventClassLookup {
+        class_name: Cow<'static, JNIStr>,
+        error: jni::errors::Error,
+    },
+    #[error("event '{name}' is not a bukkit event ('{bukkit_event}')", name = .0.as_ref(), bukkit_event = JEvent::class_name().as_ref())]
+    InvalidEventType(Cow<'static, JNIStr>),
+    #[error(transparent)]
+    Jni(#[from] jni::errors::Error),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ListenerRegistration {
+    Unregistered,
+    Registered(ListenerId),
+}
+
+pub type EventClassGetter = dyn for<'local> Fn(&mut Env<'local>) -> JniResult<Option<JClass<'local>>>
+    + Send
+    + Sync
+    + 'static;
+
+pub type ErasedListenerCallback = dyn for<'ctx, 'local> Fn(
+        ListenerContext<'ctx, 'local>,
+        JEvent<'local>,
+    ) -> Result<(), ListenerCallError>
+    + Sync
+    + Send
+    + 'static;
+
+pub struct Listener {
+    name: String,
+    priority: EventPriority,
+    ignore_cancelled: bool,
+    /// Gets the event class that this listener is listening for.
+    /// Returns [`None`] if the class object has been garbage collected, this should not happen under normal circumstances.
+    /// This getter is a bit expensive since it creates a weak reference, and should be called sparingly.
+    get_event: Box<EventClassGetter>,
+    callback: Box<ErasedListenerCallback>,
+    registration: ListenerRegistration,
+}
+
+impl Listener {
+    fn create<'local, Name: AsRef<str>, Event: Reference + 'static>(
+        env: &mut Env<'local>,
+        descriptor: ListenerDescriptor<Name, Event>,
+    ) -> Result<Self, ListenerCreationError> {
+        let event_class = Event::lookup_class(env, &LoaderContext::None).map_err(|err| {
+            ListenerCreationError::EventClassLookup {
+                class_name: Event::class_name(),
+                error: err,
+            }
+        })?;
+
+        let bukkit_event_class = JEvent::lookup_class(env, &LoaderContext::None)?;
+
+        if !env.is_assignable_from::<_, _>(&*event_class, &*bukkit_event_class)? {
+            return Err(ListenerCreationError::InvalidEventType(Event::class_name()));
+        }
+
+        Ok(Self {
+            name: descriptor.listener_name.as_ref().to_string(),
+            priority: descriptor.priority,
+            ignore_cancelled: descriptor.ignore_cancelled,
+            get_event: Box::new(|env: &mut Env| {
+                let cls = Event::lookup_class(env, &LoaderContext::None)?;
+                let weak_ref = env.new_weak_ref(&*cls)?;
+                weak_ref.upgrade_local(env)
+            }),
+            callback: Box::new(move |ctx, obj| {
+                let event = ctx
+                    .env
+                    .cast_local::<Event>(obj)
+                    .map_err(ListenerCallError::EventCast)?;
+                (descriptor.callback)(ctx, event).map_err(ListenerCallError::Callback)
+            }),
+            registration: ListenerRegistration::Unregistered,
+        })
+    }
+}
+
+pub struct ListenerContext<'a, 'local> {
+    pub env: &'a mut Env<'local>,
+    pub plugin: &'a JPlugin<'local>,
+    pub id: ListenerId,
+}
+
+pub type ListenerCallback<E> = dyn for<'ctx, 'local> Fn(
+        ListenerContext<'ctx, 'local>,
+        <E as Reference>::Kind<'local>,
+    ) -> Result<(), anyhow::Error>
+    + Send
+    + Sync
+    + 'static;
+
+#[derive(derive_more::Debug)]
+pub struct ListenerDescriptor<Name: AsRef<str>, Event: Reference + 'static> {
+    pub listener_name: Name,
+    pub priority: EventPriority,
+    pub ignore_cancelled: bool,
+    pub callback: Box<ListenerCallback<Event>>,
+}
+
+#[derive(Debug, Error)]
+pub enum ListenerCallError {
+    #[error(transparent)]
+    Jni(#[from] jni::errors::Error),
+    #[error("failed to cast object to expected event type: {0}")]
+    EventCast(jni::errors::Error),
+    #[error("callback error: {0}")]
+    Callback(anyhow::Error),
 }
