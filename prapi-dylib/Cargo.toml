@@ -9,6 +9,11 @@ noak.workspace = true
 thiserror.workspace = true
 anyhow.workspace = true
 derive_more.workspace = true
+log.workspace = true
+uuid.workspace = true
+terrors.workspace = true
+chrono.workspace = true
+nalgebra.workspace = true
 
 [lib]
 name = "prapi"

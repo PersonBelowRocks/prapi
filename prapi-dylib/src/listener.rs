@@ -1,4 +1,7 @@
-use std::{borrow::Cow, sync::RwLock};
+use std::{
+    borrow::Cow,
+    sync::{RwLock, RwLockReadGuard, RwLockWriteGuard},
+};
 
 use jni::{
     Env, bind_java_type,
@@ -11,7 +14,7 @@ use jni::{
 };
 use thiserror::Error;
 
-use crate::plugin::JPlugin;
+use crate::{events::JEvent, plugin::JPlugin};
 
 pub static LISTENER_INTERFACE: &'static str = jni_sig_str!(org.bukkit.event.Listener);
 pub static EVENT_HANDLER_ANNOTATION: &'static str = jni_sig_str!(org.bukkit.event.EventHandler);
@@ -37,7 +40,6 @@ bind_java_type! {
     }
 }
 bind_java_type! { pub JListener => org.bukkit.event.Listener }
-bind_java_type! { pub JEvent => org.bukkit.event.Event }
 bind_java_type! {
     pub JEventPriority => org.bukkit.event.EventPriority,
 
@@ -57,10 +59,11 @@ bind_java_type! {
 
 bind_java_type! { pub JMethod => java.lang.reflect.Method }
 
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Default)]
 pub enum EventPriority {
     Lowest = 0,
     Low = 1,
+    #[default]
     Normal = 2,
     High = 3,
     Highest = 4,
@@ -88,12 +91,12 @@ bind_java_type! {
 
     type_map {
         JListener => org.bukkit.event.Listener,
-        JEvent => org.bukkit.event.Event,
+        crate::events::JEvent => org.bukkit.event.Event,
         JMethod => java.lang.reflect.Method,
     },
 
     methods = {
-        fn execute(listener: JListener, event: JEvent),
+        fn execute(listener: JListener, event: crate::events::JEvent),
 
         static fn create(method: JMethod, event_class: JClass) -> JEventExecutor
     }
@@ -124,8 +127,8 @@ pub struct ListenerId(pub(crate) jlong);
 
 #[derive(Error, Debug)]
 pub enum ListenerDispatchError {
-    #[error("failed to get listener lock")]
-    Lock,
+    #[error(transparent)]
+    StorageLock(#[from] ListenerStorageLockError),
     #[error("invalid callback: {0:?}")]
     InvalidListenerId(ListenerId),
     #[error(transparent)]
@@ -136,12 +139,12 @@ pub enum ListenerDispatchError {
 
 #[derive(Error, Debug)]
 pub enum ListenerRegistrationError {
-    #[error("failed to get listener lock")]
-    Lock,
     #[error(transparent)]
     Jni(#[from] jni::errors::Error),
     #[error(transparent)]
     Storage(#[from] ListenerStorageError),
+    #[error(transparent)]
+    StorageLock(#[from] ListenerStorageLockError),
 }
 
 #[derive(Error, Debug, Clone)]
@@ -177,6 +180,10 @@ impl ListenerStorage {
 
         self.0.push(listener);
         Ok(())
+    }
+
+    pub fn clear(&mut self) {
+        self.0.clear();
     }
 
     #[inline]
@@ -238,6 +245,18 @@ pub static LISTENER_MANAGER: ListenerManager = ListenerManager {
 };
 
 impl ListenerManager {
+    fn read_listeners(
+        &self,
+    ) -> Result<RwLockReadGuard<'_, ListenerStorage>, ListenerStorageLockError> {
+        self.listeners.read().map_err(|_| ListenerStorageLockError)
+    }
+
+    fn write_listeners(
+        &self,
+    ) -> Result<RwLockWriteGuard<'_, ListenerStorage>, ListenerStorageLockError> {
+        self.listeners.write().map_err(|_| ListenerStorageLockError)
+    }
+
     pub fn dispatch<'local>(
         &self,
         env: &mut Env<'local>,
@@ -245,10 +264,7 @@ impl ListenerManager {
         listener_id: ListenerId,
         obj: JEvent<'local>,
     ) -> Result<(), ListenerDispatchError> {
-        let listeners = self
-            .listeners
-            .read()
-            .map_err(|_| ListenerDispatchError::Lock)?;
+        let listeners = self.read_listeners()?;
         let Some(listener) = listeners.get(listener_id) else {
             return Err(ListenerDispatchError::InvalidListenerId(listener_id));
         };
@@ -271,10 +287,7 @@ impl ListenerManager {
     ) -> Result<(), ListenerRegistrationError> {
         let plugin_manager = plugin.get_server(env)?.get_plugin_manager(env)?;
 
-        let mut listeners = self
-            .listeners
-            .write()
-            .map_err(|_| ListenerRegistrationError::Lock)?;
+        let mut listeners = self.write_listeners()?;
         listeners.register_ids()?;
 
         for listener in listeners.iter() {
@@ -310,6 +323,12 @@ impl ListenerManager {
         Ok(())
     }
 
+    pub fn unregister(&self) -> Result<(), ListenerRegistrationError> {
+        let mut listeners = self.write_listeners()?;
+        listeners.clear();
+        Ok(())
+    }
+
     pub fn create_listener<'local, Name: AsRef<str>, Event: Reference + 'static>(
         &self,
         env: &mut Env<'local>,
@@ -317,14 +336,16 @@ impl ListenerManager {
     ) -> Result<(), ListenerCreationError> {
         let listener = Listener::create(env, descriptor)?;
 
-        // FIXME: remove this temporary unwrap
-        let mut listeners = self.listeners.write().unwrap();
-        // FIXME: remove this temporary unwrap
-        listeners.add(listener).unwrap();
+        let mut listeners = self.write_listeners()?;
+        listeners.add(listener)?;
 
         Ok(())
     }
 }
+
+#[derive(Error, Debug, Copy, Clone)]
+#[error("error getting listener storage lock")]
+pub struct ListenerStorageLockError;
 
 #[derive(Error, Debug)]
 pub enum ListenerCreationError {
@@ -337,6 +358,10 @@ pub enum ListenerCreationError {
     InvalidEventType(Cow<'static, JNIStr>),
     #[error(transparent)]
     Jni(#[from] jni::errors::Error),
+    #[error(transparent)]
+    StorageLock(#[from] ListenerStorageLockError),
+    #[error(transparent)]
+    Storage(#[from] ListenerStorageError),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

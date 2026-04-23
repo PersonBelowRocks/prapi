@@ -1,64 +1,59 @@
-use jni::{Env, bind_java_type, errors::Result as JniResult};
-
 use crate::{
+    events::{JPlayerJoinEvent, JPlayerQuitEvent},
+    interface::Prapi,
     listener::{EventPriority, LISTENER_MANAGER, ListenerDescriptor},
-    plugin::JPlugin,
 };
 
-bind_java_type! {
-    pub JPlayerJoinEvent => org.bukkit.event.player.PlayerJoinEvent,
-
-    type_map = {
-        crate::listener::JEvent => org.bukkit.event.Event,
-    },
-
-    is_instance_of = {
-        bukkit_event: crate::listener::JEvent
-    }
-}
-
 #[inline]
-pub fn enable<'local>(env: &mut Env<'local>, jplugin: JPlugin<'local>) -> JniResult<()> {
-    let logger = jplugin.get_logger(env)?;
+pub fn enable<'env, 'local>(prapi: Prapi<'env, 'local>) -> anyhow::Result<()> {
+    prapi.init_logger()?;
 
-    let string = env.new_string("Hello from Rust!")?;
-    logger.info(env, string)?;
+    log::info!("Hello from Rust!");
 
-    if let Err(error) = LISTENER_MANAGER.create_listener(
-        env,
-        ListenerDescriptor::<&str, JPlayerJoinEvent> {
-            listener_name: "TestingListener",
-            ignore_cancelled: false,
-            priority: EventPriority::Normal,
-            callback: Box::new(|ctx, _event| {
-                let logger = ctx.plugin.get_logger(ctx.env)?;
-                let msg = ctx.env.new_string("hello")?;
-                logger.warning(ctx.env, msg)?;
+    prapi.create_listener(ListenerDescriptor::<_, JPlayerJoinEvent> {
+        listener_name: "TestingJoinListener",
+        ignore_cancelled: false,
+        priority: EventPriority::Normal,
+        callback: Box::new(|ctx, event| {
+            let player_name = event
+                .as_player_event()
+                .get_player(ctx.env)?
+                .get_name(ctx.env)?
+                .to_string();
 
-                Ok(())
-            }),
-        },
-    ) {
-        // FIXME: remove this temporary panic
-        dbg!(&error);
-        panic!("{error}");
-    }
+            log::info!("{player_name} joined!");
 
-    if let Err(error) = LISTENER_MANAGER.register(env, &jplugin) {
-        // FIXME: remove this temporary panic
-        dbg!(&error);
-        panic!("{error}");
-    }
+            Ok(())
+        }),
+    })?;
+
+    prapi.create_listener(ListenerDescriptor::<_, JPlayerQuitEvent> {
+        listener_name: "TestingQuitListener",
+        ignore_cancelled: false,
+        priority: EventPriority::Normal,
+        callback: Box::new(|ctx, event| {
+            let player_name = event
+                .as_player_event()
+                .get_player(ctx.env)?
+                .get_name(ctx.env)?
+                .to_string();
+
+            log::info!("{player_name} left!");
+
+            Ok(())
+        }),
+    })?;
+
+    prapi.register_listeners()?;
 
     Ok(())
 }
 
 #[inline]
-pub fn disable<'local>(env: &mut Env<'local>, jplugin: JPlugin<'local>) -> JniResult<()> {
-    let logger = jplugin.get_logger(env)?;
+pub fn disable<'env, 'local>(_prapi: Prapi<'env, 'local>) -> anyhow::Result<()> {
+    LISTENER_MANAGER.unregister()?;
 
-    let string = env.new_string("Goodbye from Rust!")?;
-    logger.info(env, string)?;
+    log::info!("Goodbye from Rust!");
 
     Ok(())
 }

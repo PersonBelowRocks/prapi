@@ -1,35 +1,91 @@
+use std::cell::RefCell;
+
 use jni::{
-    EnvUnowned,
-    errors::{Result as JniResult, ThrowRuntimeExAndDefault},
-    jni_mangle,
-    objects::JObject,
+    Env, EnvUnowned,
+    errors::{Error as JniError, Result as JniResult, ThrowRuntimeExAndDefault},
+    jni_mangle, jni_str,
+    refs::Reference,
+    strings::JNIString,
     sys::jlong,
 };
 
 use crate::{
+    events::JEvent,
     init::{disable, enable},
-    listener::{JEvent, LISTENER_MANAGER, ListenerDispatchError, ListenerId},
+    listener::{
+        LISTENER_MANAGER, ListenerCreationError, ListenerDescriptor, ListenerDispatchError,
+        ListenerId, ListenerRegistrationError,
+    },
+    logger::{LoggerInitError, init_logger},
     plugin::JPlugin,
 };
 
+pub struct Prapi<'env, 'local> {
+    env: RefCell<&'env mut Env<'local>>,
+    plugin: JPlugin<'local>,
+}
+
+impl<'env, 'local> Prapi<'env, 'local> {
+    fn from_env_and_plugin(env: &'env mut Env<'local>, plugin: JPlugin<'local>) -> JniResult<Self> {
+        Ok(Prapi {
+            env: RefCell::new(env),
+            plugin: plugin,
+        })
+    }
+
+    pub(crate) fn init_logger(&self) -> Result<(), LoggerInitError> {
+        let mut env = self.env.borrow_mut();
+        init_logger(*env, &self.plugin)
+    }
+
+    pub fn create_listener<N: AsRef<str>, E: Reference + 'static>(
+        &self,
+        descriptor: ListenerDescriptor<N, E>,
+    ) -> Result<(), ListenerCreationError> {
+        let mut env = self.env.borrow_mut();
+        LISTENER_MANAGER.create_listener(*env, descriptor)
+    }
+
+    pub fn register_listeners(&self) -> Result<(), ListenerRegistrationError> {
+        let mut env = self.env.borrow_mut();
+        LISTENER_MANAGER.register(*env, &self.plugin)
+    }
+}
+
 /// Called when the plugin is enabled.
 #[jni_mangle("lgbt.purrson.prapi.Prapi", "onNativeEnable")]
-pub fn on_enable<'local>(mut unowned_env: EnvUnowned<'local>, plugin: JObject<'local>) {
+pub fn on_enable<'local>(mut unowned_env: EnvUnowned<'local>, plugin: JPlugin<'local>) {
     unowned_env
         .with_env(|env| -> JniResult<_> {
-            let jplugin = env.cast_local::<JPlugin>(plugin)?;
-            enable(env, jplugin)
+            let plugin_copy = env.new_local_ref(&plugin)?;
+            let prapi = Prapi::from_env_and_plugin(env, plugin_copy)?;
+
+            if let Err(error) = enable(prapi) {
+                let msg = JNIString::new(format!("error enabling native plugin: {error}"));
+                env.throw_new(jni_str!("java/lang/RuntimeException"), msg)?;
+                return Err(JniError::JavaException);
+            }
+
+            Ok(())
         })
         .resolve::<ThrowRuntimeExAndDefault>()
 }
 
 /// Called when the plugin is disabled.
 #[jni_mangle("lgbt.purrson.prapi.Prapi", "onNativeDisable")]
-pub fn on_disable<'local>(mut unowned_env: EnvUnowned<'local>, plugin: JObject<'local>) {
+pub fn on_disable<'local>(mut unowned_env: EnvUnowned<'local>, plugin: JPlugin<'local>) {
     unowned_env
         .with_env(|env| -> JniResult<_> {
-            let jplugin = env.cast_local::<JPlugin>(plugin)?;
-            disable(env, jplugin)
+            let plugin_copy = env.new_local_ref(&plugin)?;
+            let prapi = Prapi::from_env_and_plugin(env, plugin_copy)?;
+
+            if let Err(error) = disable(prapi) {
+                let msg = JNIString::new(format!("error disabling native plugin: {error}"));
+                env.throw_new(jni_str!("java/lang/RuntimeException"), msg)?;
+                return Err(JniError::JavaException);
+            }
+
+            Ok(())
         })
         .resolve::<ThrowRuntimeExAndDefault>()
 }

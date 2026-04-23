@@ -1,9 +1,7 @@
 package lgbt.purrson.prapi;
 
 import org.bukkit.event.Event;
-import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.EventExecutor;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
@@ -100,10 +98,5 @@ public final class Prapi extends JavaPlugin implements Listener {
         if (this.isNativeLoaded()) {
             this.onNativeDisable();
         }
-    }
-
-    @EventHandler
-    public void onEvent(PlayerJoinEvent event) {
-
     }
 }

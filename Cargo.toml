@@ -10,3 +10,8 @@ anyhow = "1"
 derive_more = { version = "2.1.1", features = ["debug"] }
 ascii = "1.1"
 noak = "0.6.3"
+log = { version = "0.4.29", features = ["std"] }
+uuid = "1.23.1"
+terrors = "0.3.3"
+chrono = "0.4.44"
+nalgebra = "0.34.2"
