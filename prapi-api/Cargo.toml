@@ -6,3 +6,12 @@ edition = "2024"
 [dependencies]
 jni.workspace = true
 thiserror.workspace = true
+derive_more.workspace = true
+uuid.workspace = true
+nalgebra.workspace = true
+pastey.workspace = true
+chrono.workspace = true
+terrors.workspace = true
+strum.workspace = true
+
+prapi-core.workspace = true

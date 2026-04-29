@@ -1,20 +1,9 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use jni::{Env, bind_java_type, errors::Result as JniResult, refs::Global, vm::JavaVM};
+use jni::{Env, errors::Result as JniResult, refs::Global, vm::JavaVM};
 use log::{Level, LevelFilter, Record, SetLoggerError};
+use prapi_api::{java::JLogger, org::bukkit::plugin::JPlugin};
 use thiserror::Error;
-
-use crate::plugin::JPlugin;
-
-bind_java_type! {
-    pub JLogger => java.util.logging.Logger,
-
-    methods {
-        fn severe(string: JString),
-        fn warning(string: JString),
-        fn info(string: JString),
-    }
-}
 
 pub(crate) struct PrapiLogger {
     pub jvm: JavaVM,

@@ -12,9 +12,13 @@ use jni::{
     strings::JNIStr,
     sys::jlong,
 };
+use prapi_core::IntoJava;
 use thiserror::Error;
 
-use crate::{events::JEvent, plugin::JPlugin};
+use prapi_api::org::bukkit::{
+    event::{EventPriority, JEvent, JListener},
+    plugin::{JEventExecutor, JPlugin},
+};
 
 pub static LISTENER_INTERFACE: &'static str = jni_sig_str!(org.bukkit.event.Listener);
 pub static EVENT_HANDLER_ANNOTATION: &'static str = jni_sig_str!(org.bukkit.event.EventHandler);
@@ -37,68 +41,6 @@ bind_java_type! {
 
     methods {
         fn name() -> JString
-    }
-}
-bind_java_type! { pub JListener => org.bukkit.event.Listener }
-bind_java_type! {
-    pub JEventPriority => org.bukkit.event.EventPriority,
-
-    fields {
-        #[allow(non_snake_case)] pub static LOWEST: JEventPriority,
-        #[allow(non_snake_case)] pub static LOW: JEventPriority,
-        #[allow(non_snake_case)] pub static NORMAL: JEventPriority,
-        #[allow(non_snake_case)] pub static HIGH: JEventPriority,
-        #[allow(non_snake_case)] pub static HIGHEST: JEventPriority,
-        #[allow(non_snake_case)] pub static MONITOR: JEventPriority
-    },
-
-    methods {
-        fn get_slot() -> jint,
-    }
-}
-
-bind_java_type! { pub JMethod => java.lang.reflect.Method }
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Default)]
-pub enum EventPriority {
-    Lowest = 0,
-    Low = 1,
-    #[default]
-    Normal = 2,
-    High = 3,
-    Highest = 4,
-    Monitor = 5,
-}
-
-impl<'local> JEventPriority<'local> {
-    pub fn new(
-        env: &mut Env<'local>,
-        priority: EventPriority,
-    ) -> JniResult<JEventPriority<'local>> {
-        match priority {
-            EventPriority::Lowest => Self::LOWEST(env),
-            EventPriority::Low => Self::LOW(env),
-            EventPriority::Normal => Self::NORMAL(env),
-            EventPriority::High => Self::HIGH(env),
-            EventPriority::Highest => Self::HIGHEST(env),
-            EventPriority::Monitor => Self::MONITOR(env),
-        }
-    }
-}
-
-bind_java_type! {
-    pub JEventExecutor => org.bukkit.plugin.EventExecutor,
-
-    type_map {
-        JListener => org.bukkit.event.Listener,
-        crate::events::JEvent => org.bukkit.event.Event,
-        JMethod => java.lang.reflect.Method,
-    },
-
-    methods = {
-        fn execute(listener: JListener, event: crate::events::JEvent),
-
-        static fn create(method: JMethod, event_class: JClass) -> JEventExecutor
     }
 }
 
@@ -306,7 +248,7 @@ impl ListenerManager {
 
             let java_listener_name = env.new_string(&listener.name)?;
             let bukkit_listener = JNativeListener::with_name(env, java_listener_name)?;
-            let bukkit_priority = JEventPriority::new(env, listener.priority)?;
+            let bukkit_priority = listener.priority.into_java(env)?;
             let native_executor = JNativeEventExecutor::new(env, id.0)?;
 
             plugin_manager.register_event(

@@ -1,7 +1,20 @@
-use jni::bind_java_type;
+use crate::java::JEnum;
+use jni::{Env, bind_java_type};
+use prapi_core::{FromJava, IntoJava, error::JniError};
+use strum::VariantArray;
+use terrors::OneOf;
+use thiserror::Error;
 
 bind_java_type! {
     pub JStatisticType => org.bukkit.Statistic::Type,
+
+    type_map = {
+        JEnum => java.lang.Enum,
+    },
+
+    is_instance_of = {
+        java_enum: JEnum,
+    },
 
     fields = {
         #[allow(non_snake_case)] static UNTYPED: JStatisticType,
@@ -14,7 +27,16 @@ bind_java_type! {
 bind_java_type! {
     pub JStatistic => org.bukkit.Statistic,
 
+    type_map = {
+        JEnum => java.lang.Enum,
+    },
+
+    is_instance_of = {
+        java_enum: JEnum,
+    },
+
     fields = {
+        // untyped
         #[allow(non_snake_case)] static ANIMALS_BRED: JStatistic,
         #[allow(non_snake_case)] static AVIATE_ONE_CM: JStatistic,
         #[allow(non_snake_case)] static BELL_RING: JStatistic,
@@ -92,6 +114,7 @@ bind_java_type! {
         #[allow(non_snake_case)] static WALK_ON_WATER_ONE_CM: JStatistic,
         #[allow(non_snake_case)] static WALK_ONE_CM: JStatistic,
         #[allow(non_snake_case)] static WALK_UNDER_WATER_ONE_CM: JStatistic,
+        // typed
         #[allow(non_snake_case)] static BREAK_ITEM: JStatistic,
         #[allow(non_snake_case)] static CRAFT_ITEM: JStatistic,
         #[allow(non_snake_case)] static DROP: JStatistic,
@@ -100,5 +123,46 @@ bind_java_type! {
         #[allow(non_snake_case)] static MINE_BLOCK: JStatistic,
         #[allow(non_snake_case)] static PICKUP: JStatistic,
         #[allow(non_snake_case)] static USE_ITEM: JStatistic
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, strum::FromRepr, strum::VariantArray)]
+pub enum StatisticType {
+    Untyped = 0,
+    Item = 1,
+    Block = 2,
+    Entity = 3,
+}
+
+#[derive(Error, Debug, Clone)]
+#[error("invalid java enum ordinal {0} is not one of {types:?}", types = StatisticType::VARIANTS)]
+pub struct InvalidStatisticType(pub i32);
+
+impl<'env> FromJava<'env, JStatisticType<'env>> for StatisticType {
+    type Error = OneOf<(JniError, InvalidStatisticType)>;
+
+    fn from_java(env: &mut Env<'env>, value: JStatisticType<'env>) -> Result<Self, Self::Error> {
+        let int_ordinal = value.as_java_enum().ordinal(env).map_err(OneOf::new)?;
+
+        let ordinal = usize::try_from(int_ordinal)
+            .map_err(|_| InvalidStatisticType(int_ordinal))
+            .map_err(OneOf::new)?;
+
+        Self::from_repr(ordinal)
+            .ok_or(InvalidStatisticType(int_ordinal))
+            .map_err(OneOf::new)
+    }
+}
+
+impl<'env> IntoJava<'env, JStatisticType<'env>> for StatisticType {
+    type Error = JniError;
+
+    fn into_java(self, env: &mut Env<'env>) -> Result<JStatisticType<'env>, Self::Error> {
+        Ok(match self {
+            Self::Untyped => JStatisticType::UNTYPED(env)?,
+            Self::Item => JStatisticType::ITEM(env)?,
+            Self::Block => JStatisticType::BLOCK(env)?,
+            Self::Entity => JStatisticType::ENTITY(env)?,
+        })
     }
 }

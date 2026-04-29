@@ -1,7 +1,11 @@
+use prapi_api::org::bukkit::event::{
+    EventPriority,
+    player::{JPlayerJoinEvent, JPlayerQuitEvent},
+};
+
 use crate::{
-    events::{JPlayerJoinEvent, JPlayerQuitEvent},
     interface::Prapi,
-    listener::{EventPriority, LISTENER_MANAGER, ListenerDescriptor},
+    listener::{LISTENER_MANAGER, ListenerDescriptor},
 };
 
 #[inline]

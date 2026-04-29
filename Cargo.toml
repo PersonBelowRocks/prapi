@@ -15,3 +15,11 @@ uuid = "1.23.1"
 terrors = "0.3.3"
 chrono = "0.4.44"
 nalgebra = "0.34.2"
+pastey = "0.2.2"
+fern = "0.7.1"
+strum = { version = "0.28", features = ["derive"] }
+
+prapi-api = { path = "./prapi-api" }
+prapi-core = { path = "./prapi-core" }
+prapi-dylib = { path = "./prapi-dylib" }
+prapi-macros = { path = "./prapi-macros" }

@@ -8,16 +8,15 @@ use jni::{
     strings::JNIString,
     sys::jlong,
 };
+use prapi_api::org::bukkit::{event::JEvent, plugin::JPlugin};
 
 use crate::{
-    events::JEvent,
     init::{disable, enable},
     listener::{
         LISTENER_MANAGER, ListenerCreationError, ListenerDescriptor, ListenerDispatchError,
         ListenerId, ListenerRegistrationError,
     },
     logger::{LoggerInitError, init_logger},
-    plugin::JPlugin,
 };
 
 pub struct Prapi<'env, 'local> {
