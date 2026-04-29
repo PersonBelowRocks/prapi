@@ -11,3 +11,4 @@ proc-macro2 = "1.0.106"
 syn = { version = "2.0.117", features = ["full", "parsing"] }
 quote = "1.0.45"
 ascii.workspace = true
+jni.workspace = true

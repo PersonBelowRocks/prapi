@@ -1,5 +1,6 @@
 pub mod event;
 pub mod plugin;
+pub mod registry;
 
 mod offline_player;
 pub use offline_player::*;
@@ -18,3 +19,6 @@ pub use server::*;
 
 mod statistic;
 pub use statistic::*;
+
+mod key;
+pub use key::*;

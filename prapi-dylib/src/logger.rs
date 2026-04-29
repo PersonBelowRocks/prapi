@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use jni::{Env, errors::Result as JniResult, refs::Global, vm::JavaVM};
 use log::{Level, LevelFilter, Record, SetLoggerError};
-use prapi_api::{java::JLogger, org::bukkit::plugin::JPlugin};
+use prapi_api::{java::JLogger, mc::plugin::JPlugin};
 use thiserror::Error;
 
 pub(crate) struct PrapiLogger {

@@ -1,4 +1,4 @@
-use prapi_api::org::bukkit::event::{
+use prapi_api::mc::event::{
     EventPriority,
     player::{JPlayerJoinEvent, JPlayerQuitEvent},
 };

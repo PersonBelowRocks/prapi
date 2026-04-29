@@ -1,6 +1,6 @@
 use jni::bind_java_type;
 
-use crate::org::bukkit::event::JEvent;
+use crate::mc::event::JEvent;
 
 bind_java_type! {
     pub JPlayerJoinEvent => org.bukkit.event.player.PlayerJoinEvent,

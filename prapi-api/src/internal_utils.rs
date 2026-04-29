@@ -1,3 +1,5 @@
+use ascii::AsciiStr;
+
 #[macro_export]
 macro_rules! nullable_string_getter {
     ($getter:ident) => {
@@ -95,4 +97,13 @@ macro_rules! ms_timestamp_or_zero_getter {
             }
         }
     };
+}
+
+/// Convert a [`const_format::AsciiStr`] to [`ascii::AsciiStr`].
+#[inline]
+pub(crate) fn const_ascii_to_ascii<'a>(const_ascii: const_format::AsciiStr<'a>) -> &'a AsciiStr {
+    unsafe {
+        // SAFETY: const_format::AsciiStr is valid ASCII, guaranteed at compile time.
+        AsciiStr::from_ascii_unchecked(const_ascii.as_bytes())
+    }
 }

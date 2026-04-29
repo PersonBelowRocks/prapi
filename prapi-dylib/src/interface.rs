@@ -8,7 +8,7 @@ use jni::{
     strings::JNIString,
     sys::jlong,
 };
-use prapi_api::org::bukkit::{event::JEvent, plugin::JPlugin};
+use prapi_api::mc::{event::JEvent, plugin::JPlugin};
 
 use crate::{
     init::{disable, enable},

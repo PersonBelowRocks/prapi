@@ -4,6 +4,7 @@ version.workspace = true
 edition = "2024"
 
 [dependencies]
+ascii.workspace = true
 jni.workspace = true
 thiserror.workspace = true
 derive_more.workspace = true
@@ -13,5 +14,7 @@ pastey.workspace = true
 chrono.workspace = true
 terrors.workspace = true
 strum.workspace = true
+const_format.workspace = true
 
 prapi-core.workspace = true
+prapi-macros.workspace = true

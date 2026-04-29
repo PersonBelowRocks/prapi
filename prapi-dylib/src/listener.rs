@@ -15,7 +15,7 @@ use jni::{
 use prapi_core::IntoJava;
 use thiserror::Error;
 
-use prapi_api::org::bukkit::{
+use prapi_api::mc::{
     event::{EventPriority, JEvent, JListener},
     plugin::{JEventExecutor, JPlugin},
 };

@@ -25,7 +25,7 @@ bind_java_type! {
 }
 
 impl<'local> JLocation<'local> {
-    nullable_getter!('local, super::JWorld<'local>, get_world);
+    nullable_getter!('local, crate::mc::JWorld<'local>, get_world);
 }
 
 impl<'local> FromJava<'local, JLocation<'local>> for Location<'local> {

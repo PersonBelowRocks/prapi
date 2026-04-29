@@ -7,8 +7,7 @@ use prapi_core::{
 use terrors::OneOf;
 
 use crate::{
-    ms_timestamp_or_zero_getter, nullable_getter, nullable_string_getter, org::bukkit::Location,
-    uuid_getter,
+    mc::Location, ms_timestamp_or_zero_getter, nullable_getter, nullable_string_getter, uuid_getter,
 };
 
 bind_java_type! {
@@ -68,7 +67,7 @@ bind_java_type! {
 impl<'local> JOfflinePlayer<'local> {
     nullable_string_getter!(get_name);
     uuid_getter!(get_uuid);
-    nullable_getter!('local, super::JPlayer<'local>, get_online_player);
+    nullable_getter!('local, crate::mc::JPlayer<'local>, get_online_player);
 
     ms_timestamp_or_zero_getter!(get_first_played);
     ms_timestamp_or_zero_getter!(get_last_login);
