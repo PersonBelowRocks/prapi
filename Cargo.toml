@@ -7,7 +7,7 @@ members = ["prapi-api", "prapi-core", "prapi-dylib", "prapi-macros"]
 jni = "0.22.4"
 thiserror = "2"
 anyhow = "1"
-derive_more = { version = "2.1.1", features = ["debug", "display"] }
+derive_more = { version = "2.1.1", features = ["debug", "display", "as_ref"] }
 ascii = "1.1"
 noak = "0.6.3"
 log = { version = "0.4.29", features = ["std"] }
