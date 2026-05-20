@@ -1,4 +1,6 @@
-use crate::mc::{JKey, NamespacedKey};
+use std::marker::PhantomData;
+
+use crate::mc::{JKey, NamespacedKey, registry::RegistryKey};
 use jni::{Env, bind_java_type, objects::JObject};
 use prapi_core::{IntoJava, error::JniResult};
 
@@ -30,5 +32,20 @@ impl<'env> JRegistry<'env> {
             obj if obj.is_null() => None,
             obj => Some(obj),
         })
+    }
+}
+
+pub trait Registered {
+    fn registry_key() -> RegistryKey;
+}
+
+pub struct Registry<'frame, T: Registered> {
+    inner: JRegistry<'frame>,
+    _type: PhantomData<fn() -> T>,
+}
+
+impl<'frame, T: Registered> Registry<'frame, T> {
+    pub fn get<'local>(&self, env: &mut Env<'local>) -> JniResult<Option<T>> {
+        todo!()
     }
 }
