@@ -138,10 +138,13 @@ pub enum StatisticType {
 #[error("invalid java enum ordinal {0} is not one of {types:?}", types = StatisticType::VARIANTS)]
 pub struct InvalidStatisticType(pub i32);
 
-impl<'env> FromJava<'env, JStatisticType<'env>> for StatisticType {
+impl<'frame> FromJava<'frame, JStatisticType<'frame>> for StatisticType {
     type Error = OneOf<(JniError, InvalidStatisticType)>;
 
-    fn from_java(env: &mut Env<'env>, value: JStatisticType<'env>) -> Result<Self, Self::Error> {
+    fn from_java(
+        env: &mut Env<'frame>,
+        value: JStatisticType<'frame>,
+    ) -> Result<Self, Self::Error> {
         let int_ordinal = value.as_java_enum().ordinal(env).map_err(OneOf::new)?;
 
         let ordinal = usize::try_from(int_ordinal)
@@ -154,10 +157,10 @@ impl<'env> FromJava<'env, JStatisticType<'env>> for StatisticType {
     }
 }
 
-impl<'env> IntoJava<'env, JStatisticType<'env>> for StatisticType {
+impl<'frame> IntoJava<'frame, JStatisticType<'frame>> for StatisticType {
     type Error = JniError;
 
-    fn into_java(self, env: &mut Env<'env>) -> Result<JStatisticType<'env>, Self::Error> {
+    fn into_java(self, env: &mut Env<'frame>) -> Result<JStatisticType<'frame>, Self::Error> {
         Ok(match self {
             Self::Untyped => JStatisticType::UNTYPED(env)?,
             Self::Item => JStatisticType::ITEM(env)?,

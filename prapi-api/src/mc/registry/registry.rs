@@ -1,14 +1,29 @@
-use std::marker::PhantomData;
+use std::{marker::PhantomData, sync::Arc};
 
 use crate::mc::{JKey, NamespacedKey, registry::RegistryKey};
-use jni::{Env, bind_java_type, objects::JObject};
-use prapi_core::{IntoJava, error::JniResult};
+use jni::{
+    Env, bind_java_type,
+    objects::JObject,
+    refs::{Global, Reference},
+};
+use prapi_core::{
+    FromJava, IntoJava,
+    error::{JniError, JniResult},
+};
+use terrors::OneOf;
+use thiserror::Error;
 
 bind_java_type! {
     pub JRegistry => io.papermc.paper.registry.Registry,
 
     type_map = {
         JKey => net.kyori.adventure.key.Key,
+    },
+
+    fields = {
+        #[allow(non_snake_case)] static non_null MATERIAL: JRegistry,
+        #[allow(non_snake_case)] static non_null BLOCK: JRegistry,
+        #[allow(non_snake_case)] static non_null ITEM: JRegistry,
     },
 
     methods = {
@@ -35,17 +50,41 @@ impl<'env> JRegistry<'env> {
     }
 }
 
-pub trait Registered {
-    fn registry_key() -> RegistryKey;
+#[derive(Copy, Clone, Debug, Error, PartialEq, Eq, Hash)]
+#[error("error converting from java registry entry")]
+pub struct RegistryItemConversionErr;
+
+pub trait Registered<'frame>
+where
+    Self: Sized + FromJava<'frame, <Self::JavaType as Reference>::Kind<'frame>>,
+{
+    type JavaType: Reference + 'frame;
+
+    fn registry_key<'local>(env: &Env<'local>) -> JniResult<RegistryKey>;
 }
 
-pub struct Registry<'frame, T: Registered> {
-    inner: JRegistry<'frame>,
-    _type: PhantomData<fn() -> T>,
+pub struct Registry<'frame, T: Registered<'frame>> {
+    pub(super) inner: Arc<Global<JRegistry<'static>>>,
+    pub(super) _t: PhantomData<Box<fn() -> &'frame T>>,
 }
 
-impl<'frame, T: Registered> Registry<'frame, T> {
-    pub fn get<'local>(&self, env: &mut Env<'local>) -> JniResult<Option<T>> {
-        todo!()
+impl<'frame, T: Registered<'frame>> Registry<'frame, T> {
+    pub fn get<O, E>(
+        &self,
+        env: &mut Env<'frame>,
+        key: &NamespacedKey,
+    ) -> Result<Option<O>, OneOf<(JniError, E)>>
+    where
+        E: 'static + std::error::Error,
+        O: FromJava<'frame, <T::JavaType as Reference>::Kind<'frame>, Error = E>,
+    {
+        let Some(object) = self.inner.get(env, key).map_err(OneOf::new)? else {
+            return Ok(None);
+        };
+
+        let java_type = env.cast_local::<T::JavaType>(object).map_err(OneOf::new)?;
+        let converted = O::from_java(env, java_type).map_err(OneOf::new)?;
+
+        Ok(Some(converted))
     }
 }

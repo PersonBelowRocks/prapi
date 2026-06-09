@@ -227,11 +227,11 @@ impl From<(Key, Namespace)> for NamespacedKey {
     }
 }
 
-impl<'env> FromJava<'env, JKey<'env>> for NamespacedKey {
+impl<'frame> FromJava<'frame, JKey<'frame>> for NamespacedKey {
     type Error = OneOf<(InvalidNamespaceError, InvalidKeyError, JniError)>;
 
     #[inline]
-    fn from_java(env: &mut Env<'env>, java_key: JKey<'env>) -> Result<Self, Self::Error> {
+    fn from_java(env: &mut Env<'frame>, java_key: JKey<'frame>) -> Result<Self, Self::Error> {
         let java_namespace = java_key.namespace(env).map_err(OneOf::new)?;
         let namespace_mutf8 = java_namespace.mutf8_chars(env).map_err(OneOf::new)?;
 
@@ -255,11 +255,11 @@ impl<'env> FromJava<'env, JKey<'env>> for NamespacedKey {
     }
 }
 
-impl<'env> IntoJava<'env, JKey<'env>> for NamespacedKey {
+impl<'frame> IntoJava<'frame, JKey<'frame>> for NamespacedKey {
     type Error = JniError;
 
     #[inline]
-    fn into_java(self, env: &mut Env<'env>) -> Result<JKey<'env>, Self::Error> {
+    fn into_java(self, env: &mut Env<'frame>) -> Result<JKey<'frame>, Self::Error> {
         let namespace = match self.namespace {
             // re-use existing string instance on the java side to avoid allocation
             Namespace::Minecraft => JKey::MINERAFT_NAMESPACE(env)?,

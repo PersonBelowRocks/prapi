@@ -35,10 +35,10 @@ pub enum EventPriority {
     Monitor = 5,
 }
 
-impl<'env> IntoJava<'env, JEventPriority<'env>> for EventPriority {
+impl<'frame> IntoJava<'frame, JEventPriority<'frame>> for EventPriority {
     type Error = JniError;
 
-    fn into_java(self, env: &mut Env<'env>) -> Result<JEventPriority<'env>, Self::Error> {
+    fn into_java(self, env: &mut Env<'frame>) -> Result<JEventPriority<'frame>, Self::Error> {
         match self {
             EventPriority::Lowest => JEventPriority::LOWEST(env),
             EventPriority::Low => JEventPriority::LOW(env),
@@ -54,10 +54,13 @@ impl<'env> IntoJava<'env, JEventPriority<'env>> for EventPriority {
 #[error("invalid event priority slot: {0}")]
 pub struct InvalidEventPrioritySlot(pub i32);
 
-impl<'env> FromJava<'env, JEventPriority<'env>> for EventPriority {
+impl<'frame> FromJava<'frame, JEventPriority<'frame>> for EventPriority {
     type Error = OneOf<(JniError, InvalidEventPrioritySlot)>;
 
-    fn from_java(env: &mut Env<'env>, value: JEventPriority<'env>) -> Result<Self, Self::Error> {
+    fn from_java(
+        env: &mut Env<'frame>,
+        value: JEventPriority<'frame>,
+    ) -> Result<Self, Self::Error> {
         Ok(match value.get_slot(env).map_err(OneOf::new)? {
             0 => Self::Lowest,
             1 => Self::Low,

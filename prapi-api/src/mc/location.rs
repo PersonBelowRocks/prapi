@@ -24,14 +24,14 @@ bind_java_type! {
     }
 }
 
-impl<'local> JLocation<'local> {
-    nullable_getter!('local, crate::mc::JWorld<'local>, get_world);
+impl<'frame> JLocation<'frame> {
+    nullable_getter!('frame, crate::mc::JWorld<'frame>, get_world);
 }
 
-impl<'local> FromJava<'local, JLocation<'local>> for Location<'local> {
+impl<'frame> FromJava<'frame, JLocation<'frame>> for Location<'frame> {
     type Error = JniError;
 
-    fn from_java(env: &mut Env<'local>, value: JLocation<'local>) -> Result<Self, Self::Error> {
+    fn from_java(env: &mut Env<'frame>, value: JLocation<'frame>) -> Result<Self, Self::Error> {
         let pos = na::vector![value.get_x(env)?, value.get_y(env)?, value.get_z(env)?,];
 
         Ok(Location {

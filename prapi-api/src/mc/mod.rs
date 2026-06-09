@@ -2,6 +2,11 @@ pub mod event;
 pub mod plugin;
 pub mod registry;
 
+mod block_type;
+pub use block_type::*;
+mod item_type;
+pub use item_type::*;
+
 mod offline_player;
 pub use offline_player::*;
 

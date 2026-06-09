@@ -1,71 +1,91 @@
 use std::sync::Arc;
 
-use jni::{Env, bind_java_type, refs::Global};
-use prapi_core::error::JniResult;
+use jni::{
+    Env, bind_java_type,
+    refs::{Global, Reference},
+};
+use prapi_core::error::{JniError, JniResult};
+
+use crate::mc::NamespacedKey;
 
 bind_java_type! {
     pub JRegistryKey => io.papermc.paper.registry.RegistryKey,
 
     fields = {
         // Built-in
-        #[allow(non_snake_case)] static GAME_EVENT: JRegistryKey,
-        #[allow(non_snake_case)] static STRUCTURE_TYPE: JRegistryKey,
-        #[allow(non_snake_case)] static MOB_EFFECT: JRegistryKey,
-        #[allow(non_snake_case)] static BLOCK: JRegistryKey,
-        #[allow(non_snake_case)] static ITEM: JRegistryKey,
-        #[allow(non_snake_case)] static VILLAGER_PROFESSION: JRegistryKey,
-        #[allow(non_snake_case)] static VILLAGER_TYPE: JRegistryKey,
-        #[allow(non_snake_case)] static MAP_DECORATION_TYPE: JRegistryKey,
-        #[allow(non_snake_case)] static MENU: JRegistryKey,
-        #[allow(non_snake_case)] static ATTRIBUTE: JRegistryKey,
-        #[allow(non_snake_case)] static FLUID: JRegistryKey,
-        #[allow(non_snake_case)] static SOUND_EVENT: JRegistryKey,
-        #[allow(non_snake_case)] static DATA_COMPONENT_TYPE: JRegistryKey,
-        #[allow(non_snake_case)] static GAME_RULE: JRegistryKey,
+        #[allow(non_snake_case)] static non_null GAME_EVENT: JRegistryKey,
+        #[allow(non_snake_case)] static non_null STRUCTURE_TYPE: JRegistryKey,
+        #[allow(non_snake_case)] static non_null MOB_EFFECT: JRegistryKey,
+        #[allow(non_snake_case)] static non_null BLOCK: JRegistryKey,
+        #[allow(non_snake_case)] static non_null ITEM: JRegistryKey,
+        #[allow(non_snake_case)] static non_null VILLAGER_PROFESSION: JRegistryKey,
+        #[allow(non_snake_case)] static non_null VILLAGER_TYPE: JRegistryKey,
+        #[allow(non_snake_case)] static non_null MAP_DECORATION_TYPE: JRegistryKey,
+        #[allow(non_snake_case)] static non_null MENU: JRegistryKey,
+        #[allow(non_snake_case)] static non_null ATTRIBUTE: JRegistryKey,
+        #[allow(non_snake_case)] static non_null FLUID: JRegistryKey,
+        #[allow(non_snake_case)] static non_null SOUND_EVENT: JRegistryKey,
+        #[allow(non_snake_case)] static non_null DATA_COMPONENT_TYPE: JRegistryKey,
+        #[allow(non_snake_case)] static non_null GAME_RULE: JRegistryKey,
 
         // Data-driven
-        #[allow(non_snake_case)] static BIOME: JRegistryKey,
-        #[allow(non_snake_case)] static STRUCTURE: JRegistryKey,
-        #[allow(non_snake_case)] static TRIM_MATERIAL: JRegistryKey,
-        #[allow(non_snake_case)] static TRIM_PATTERN: JRegistryKey,
-        #[allow(non_snake_case)] static DAMAGE_TYPE: JRegistryKey,
-        #[allow(non_snake_case)] static WOLF_VARIANT: JRegistryKey,
-        #[allow(non_snake_case)] static WOLF_SOUND_VARIANT: JRegistryKey,
-        #[allow(non_snake_case)] static ENCHANTMENT: JRegistryKey,
-        #[allow(non_snake_case)] static JUKEBOX_SONG: JRegistryKey,
-        #[allow(non_snake_case)] static BANNER_PATTERN: JRegistryKey,
-        #[allow(non_snake_case)] static PAINTING_VARIANT: JRegistryKey,
-        #[allow(non_snake_case)] static INSTRUMENT: JRegistryKey,
-        #[allow(non_snake_case)] static CAT_VARIANT: JRegistryKey,
-        #[allow(non_snake_case)] static CAT_SOUND_VARIANT: JRegistryKey,
-        #[allow(non_snake_case)] static FROG_VARIANT: JRegistryKey,
-        #[allow(non_snake_case)] static CHICKEN_VARIANT: JRegistryKey,
-        #[allow(non_snake_case)] static CHICKEN_SOUND_VARIANT: JRegistryKey,
-        #[allow(non_snake_case)] static COW_VARIANT: JRegistryKey,
-        #[allow(non_snake_case)] static COW_SOUND_VARIANT: JRegistryKey,
-        #[allow(non_snake_case)] static PIG_VARIANT: JRegistryKey,
-        #[allow(non_snake_case)] static PIG_SOUND_VARIANT: JRegistryKey,
-        #[allow(non_snake_case)] static ZOMBIE_NAUTILUS_VARIANT: JRegistryKey,
-        #[allow(non_snake_case)] static DIALOG: JRegistryKey,
+        #[allow(non_snake_case)] static non_null BIOME: JRegistryKey,
+        #[allow(non_snake_case)] static non_null STRUCTURE: JRegistryKey,
+        #[allow(non_snake_case)] static non_null TRIM_MATERIAL: JRegistryKey,
+        #[allow(non_snake_case)] static non_null TRIM_PATTERN: JRegistryKey,
+        #[allow(non_snake_case)] static non_null DAMAGE_TYPE: JRegistryKey,
+        #[allow(non_snake_case)] static non_null WOLF_VARIANT: JRegistryKey,
+        #[allow(non_snake_case)] static non_null WOLF_SOUND_VARIANT: JRegistryKey,
+        #[allow(non_snake_case)] static non_null ENCHANTMENT: JRegistryKey,
+        #[allow(non_snake_case)] static non_null JUKEBOX_SONG: JRegistryKey,
+        #[allow(non_snake_case)] static non_null BANNER_PATTERN: JRegistryKey,
+        #[allow(non_snake_case)] static non_null PAINTING_VARIANT: JRegistryKey,
+        #[allow(non_snake_case)] static non_null INSTRUMENT: JRegistryKey,
+        #[allow(non_snake_case)] static non_null CAT_VARIANT: JRegistryKey,
+        #[allow(non_snake_case)] static non_null CAT_SOUND_VARIANT: JRegistryKey,
+        #[allow(non_snake_case)] static non_null FROG_VARIANT: JRegistryKey,
+        #[allow(non_snake_case)] static non_null CHICKEN_VARIANT: JRegistryKey,
+        #[allow(non_snake_case)] static non_null CHICKEN_SOUND_VARIANT: JRegistryKey,
+        #[allow(non_snake_case)] static non_null COW_VARIANT: JRegistryKey,
+        #[allow(non_snake_case)] static non_null COW_SOUND_VARIANT: JRegistryKey,
+        #[allow(non_snake_case)] static non_null PIG_VARIANT: JRegistryKey,
+        #[allow(non_snake_case)] static non_null PIG_SOUND_VARIANT: JRegistryKey,
+        #[allow(non_snake_case)] static non_null ZOMBIE_NAUTILUS_VARIANT: JRegistryKey,
+        #[allow(non_snake_case)] static non_null DIALOG: JRegistryKey,
 
         // API-only
-        #[allow(non_snake_case)] static ENTITY_TYPE: JRegistryKey,
-        #[allow(non_snake_case)] static PARTICLE_TYPE: JRegistryKey,
-        #[allow(non_snake_case)] static POTION: JRegistryKey,
-        #[allow(non_snake_case)] static MEMORY_MODULE_TYPE: JRegistryKey,
+        #[allow(non_snake_case)] static non_null ENTITY_TYPE: JRegistryKey,
+        #[allow(non_snake_case)] static non_null PARTICLE_TYPE: JRegistryKey,
+        #[allow(non_snake_case)] static non_null POTION: JRegistryKey,
+        #[allow(non_snake_case)] static non_null MEMORY_MODULE_TYPE: JRegistryKey,
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct CustomRegistryKey(Arc<Global<JRegistryKey<'static>>>);
+#[derive(Debug, Clone, Hash, PartialEq, Eq)]
+pub struct CustomRegistryKey(pub(crate) NamespacedKey);
 
 #[non_exhaustive]
-#[derive(Clone, strum::EnumDiscriminants, Debug)]
-#[strum_discriminants(name(RegistryKeyType))]
-#[strum_discriminants(derive(strum::VariantArray))]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum RegistryKey {
     Custom(CustomRegistryKey),
-    GameEvent,
+    Default(DefaultRegistryKey),
+}
+
+impl From<DefaultRegistryKey> for RegistryKey {
+    fn from(value: DefaultRegistryKey) -> Self {
+        Self::Default(value)
+    }
+}
+
+impl From<CustomRegistryKey> for RegistryKey {
+    fn from(value: CustomRegistryKey) -> Self {
+        Self::Custom(value)
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, strum::VariantArray)]
+pub enum DefaultRegistryKey {
+    GameEvent = 0,
     StructureType,
     MobEffect,
     Block,
@@ -108,12 +128,9 @@ pub enum RegistryKey {
     MemoryModuleType,
 }
 
-impl RegistryKeyType {
-    pub(crate) fn cache_index(self) -> Option<usize> {
-        match self {
-            Self::Custom => None,
-            def => Some((def as usize) - 1),
-        }
+impl DefaultRegistryKey {
+    pub(crate) fn cache_index(self) -> usize {
+        self as usize
     }
 
     /// Get the static [`JRegistryKey`] Java object for this registry key.
@@ -121,9 +138,8 @@ impl RegistryKeyType {
     pub(crate) fn get_static_jregistry_key<'local>(
         self,
         env: &mut Env<'local>,
-    ) -> JniResult<Option<JRegistryKey<'local>>> {
+    ) -> JniResult<JRegistryKey<'local>> {
         let key = match self {
-            Self::Custom => return Ok(None),
             Self::GameEvent => JRegistryKey::GAME_EVENT(env),
             Self::StructureType => JRegistryKey::STRUCTURE_TYPE(env),
             Self::MobEffect => JRegistryKey::MOB_EFFECT(env),
@@ -167,6 +183,10 @@ impl RegistryKeyType {
             Self::MemoryModuleType => JRegistryKey::MEMORY_MODULE_TYPE(env),
         }?;
 
-        Ok(Some(key))
+        if key.is_null() {
+            return Err(JniError::NullPtr("expected non-null registry key"));
+        }
+
+        Ok(key)
     }
 }
